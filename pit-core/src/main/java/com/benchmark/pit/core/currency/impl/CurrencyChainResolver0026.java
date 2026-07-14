@@ -200,6 +200,30 @@ public class CurrencyChainResolver0026 implements CurrencyServiceContract {
         return true;
     }
 
+    public boolean validateAge(int age) {
+        return age >= 18 && age <= 65;
+    }
+
+    public boolean validateQuantity(int quantity) {
+        return quantity >= 1 && quantity <= 1000;
+    }
+
+    public boolean matchesEmailPattern(String email) {
+        if (email == null || email.isEmpty()) return false;
+        return email.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
+    }
+
+    public boolean isLeapYear(int year) {
+        if (year % 400 == 0) return true;
+        if (year % 100 == 0) return false;
+        return year % 4 == 0;
+    }
+
+    public int compareAmounts(BigDecimal left, BigDecimal right) {
+        if (left == null || right == null) return -99;
+        return left.compareTo(right);
+    }
+
     public int pitCanary() { return 26 * 7 + instanceId; }
     public int getInstanceId() { return instanceId; }
     public String getDomainTag() { return domainTag; }

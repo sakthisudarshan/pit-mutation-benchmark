@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from slim_template import SLIM_MAIN_TEMPLATE
+from comprehensive_test import COMPREHENSIVE_TEST_TEMPLATE
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,19 +26,19 @@ MODULES = {
 
 DOMAINS: dict[str, list[str]] = {
     "pit-core": [
-        "utility", "validation", "currency", "authentication", "authorization", "audit",
+        "utilities", "validation", "currency", "authentication", "authorization",
     ],
     "pit-domain": [
-        "customer", "order", "invoice", "inventory", "payment", "shipping",
+        "customer", "employee", "product", "inventory", "warehouse",
     ],
     "pit-services": [
-        "tax", "discount", "pricing", "notification", "reporting",
+        "order", "invoice", "pricing", "promotion", "discount",
     ],
     "pit-workflow": [
-        "workflow", "scheduler", "state", "command", "chain",
+        "tax", "shipping", "payment", "refund", "notification",
     ],
     "pit-analytics": [
-        "analytics", "aggregation", "metrics", "dashboard", "export",
+        "audit", "reporting", "analytics", "scheduler", "workflow",
     ],
 }
 
@@ -59,7 +60,6 @@ class ClassSpec:
     name: str
     index: int
     pattern: str
-    weak_tests: bool
 
 
 def snake_to_camel(s: str) -> str:
@@ -223,250 +223,23 @@ def generate_main_class(spec: ClassSpec) -> str:
     ).strip() + "\n"
 
 
-def generate_test_class(spec: ClassSpec, test_index: int, weak: bool) -> str:
+def generate_test_class(spec: ClassSpec) -> str:
     module_pkg = MODULES[spec.module]
-    pkg = f"{module_pkg}.{spec.domain}.impl"
     test_pkg = f"{module_pkg}.{spec.domain}.impl"
     exc_pkg = f"{module_pkg}.{spec.domain}.exception"
     enum_name = f"{spec.domain.capitalize()}Status"
     exc_name = f"{spec.domain.capitalize()}Exception"
-    suffix = "Weak" if weak else "Strong"
-    test_name = f"{spec.name}{suffix}Test"
+    test_name = f"{spec.name}Test"
 
-    if weak:
-        body = textwrap.dedent(f"""
-            package {test_pkg};
-
-            import com.benchmark.pit.core.enums.{enum_name};
-            import org.junit.jupiter.api.BeforeEach;
-            import org.junit.jupiter.api.Test;
-
-            import java.math.BigDecimal;
-
-            import static org.junit.jupiter.api.Assertions.*;
-
-            /**
-             * Weak coverage test - intentionally minimal assertions for surviving mutants.
-             */
-            class {test_name} {{
-
-                private {spec.name} subject;
-
-                @BeforeEach
-                void setUp() {{
-                    subject = new {spec.name}({spec.index});
-                }}
-
-                @Test
-                void happyPathProcess() {{
-                    String result = subject.process("SampleInput{spec.index}");
-                    assertNotNull(result);
-                }}
-
-                @Test
-                void happyPathCalculate() {{
-                    BigDecimal result = subject.calculate(new BigDecimal("100.00"), 2);
-                    assertNotNull(result);
-                }}
-
-                @Test
-                void happyPathValidate() {{
-                    assertTrue(subject.validate("abc1"));
-                }}
-
-                @Test
-                void happyPathEvaluate() {{
-                    int score = subject.evaluateScore(10, 5, true);
-                    assertTrue(score >= 0);
-                }}
-            }}
-        """).strip() + "\n"
-    else:
-        body = textwrap.dedent(f"""
-            package {test_pkg};
-
-            import com.benchmark.pit.core.enums.{enum_name};
-            import {exc_pkg}.{exc_name};
-            import org.junit.jupiter.api.BeforeEach;
-            import org.junit.jupiter.api.Test;
-            import org.junit.jupiter.params.ParameterizedTest;
-            import org.junit.jupiter.params.provider.CsvSource;
-            import org.junit.jupiter.params.provider.ValueSource;
-
-            import java.math.BigDecimal;
-            import java.time.LocalDate;
-            import java.time.LocalDateTime;
-            import java.util.List;
-            import java.util.Map;
-
-            import static org.junit.jupiter.api.Assertions.*;
-
-            /**
-             * Strong mutation-killing test with boundary and exception coverage.
-             */
-            class {test_name} {{
-
-                private {spec.name} subject;
-
-                @BeforeEach
-                void setUp() {{
-                    subject = new {spec.name}({spec.index});
-                }}
-
-                @Test
-                void processNullThrows() {{
-                    assertThrows({exc_name}.class, () -> subject.process(null));
-                }}
-
-                @Test
-                void processEmptyReturnsTagged() {{
-                    assertEquals(subject.getDomainTag() + ":empty", subject.process(""));
-                }}
-
-                @Test
-                void processBlankReturnsTagged() {{
-                    assertEquals(subject.getDomainTag() + ":blank", subject.process("   "));
-                }}
-
-                @ParameterizedTest
-                @ValueSource(strings = {{"ab", "123", "!!!", ""}})
-                void validateRejectsInvalid(String input) {{
-                    if (input.isEmpty()) {{
-                        assertFalse(subject.validate(input));
-                    }} else {{
-                        assertFalse(subject.validate(input));
-                    }}
-                }}
-
-                @Test
-                void validateAcceptsAlphanumeric() {{
-                    assertTrue(subject.validate("order{spec.index}x"));
-                }}
-
-                @Test
-                void calculateNegativeFactorThrows() {{
-                    assertThrows({exc_name}.class,
-                            () -> subject.calculate(new BigDecimal("10"), -1));
-                }}
-
-                @Test
-                void calculateBelowMinimumReturnsZero() {{
-                    assertEquals(0, BigDecimal.ZERO.compareTo(
-                            subject.calculate(new BigDecimal("0.001"), 1)));
-                }}
-
-                @ParameterizedTest
-                @CsvSource({{
-                    "0, 0",
-                    "1, 1",
-                    "5, 5",
-                    "6, 8"
-                }})
-                void fibonacciValues(int n, int expected) {{
-                    assertEquals(expected, subject.fibonacci(n));
-                }}
-
-                @Test
-                void fibonacciNegativeThrows() {{
-                    assertThrows({exc_name}.class, () -> subject.fibonacci(-1));
-                }}
-
-                @Test
-                void classifyAmountNull() {{
-                    assertEquals(-1, subject.classifyAmount(null));
-                }}
-
-                @Test
-                void classifyAmountZero() {{
-                    assertEquals(1, subject.classifyAmount(BigDecimal.ZERO));
-                }}
-
-                @Test
-                void classifyAmountNegative() {{
-                    assertEquals(0, subject.classifyAmount(new BigDecimal("-1")));
-                }}
-
-                @Test
-                void routeAllStatuses() {{
-                    for ({enum_name} status : {enum_name}.values()) {{
-                        assertNotNull(subject.routeByStatus(status));
-                    }}
-                }}
-
-                @Test
-                void routeNullStatus() {{
-                    assertEquals("NULL_STATUS", subject.routeByStatus(null));
-                }}
-
-                @Test
-                void applyDiscountInvalidPercent() {{
-                    assertThrows({exc_name}.class,
-                            () -> subject.applyDiscount(new BigDecimal("50"), 101));
-                }}
-
-                @Test
-                void daysBetweenNull() {{
-                    assertEquals(-1L, subject.daysBetween(null, LocalDate.now()));
-                }}
-
-                @Test
-                void daysBetweenReversed() {{
-                    LocalDate start = LocalDate.of(2024, 6, 10);
-                    LocalDate end = LocalDate.of(2024, 6, 1);
-                    assertEquals(9L, subject.daysBetween(start, end));
-                }}
-
-                @Test
-                void transformNullReturnsEmpty() {{
-                    assertTrue(subject.transform(null).isEmpty());
-                }}
-
-                @Test
-                void transformFiltersBlanks() {{
-                    List<String> result = subject.transform(java.util.Arrays.asList("  ", null, "ok"));
-                    assertEquals(1, result.size());
-                }}
-
-                @Test
-                void aggregateCountsSkipsNulls() {{
-                    Map<String, Integer> counts = subject.aggregateCounts(
-                            java.util.Arrays.asList("A", null, "a", "  "));
-                    assertEquals(2, counts.get("a"));
-                }}
-
-                @Test
-                void computeRatioZeroDenominator() {{
-                    assertTrue(Double.isNaN(subject.computeRatio(0.0, 0.0)));
-                    assertEquals(Double.POSITIVE_INFINITY, subject.computeRatio(1.0, 0.0));
-                }}
-
-                @Test
-                void complexPredicateBoundary() {{
-                    assertTrue(subject.complexPredicate(0, 0, 0, false));
-                    assertTrue(subject.complexPredicate(1, 1, -1, true));
-                }}
-
-                @Test
-                void isEligibleRequiresVerification() {{
-                    assertFalse(subject.isEligible(25, new BigDecimal("100"), false));
-                    assertTrue(subject.isEligible(25, new BigDecimal("100"), true));
-                }}
-
-                @Test
-                void allPositiveRequiresValues() {{
-                    assertFalse(subject.allPositive());
-                    assertTrue(subject.allPositive(1, 2, 3));
-                    assertFalse(subject.allPositive(1, 0));
-                }}
-
-                @Test
-                void pitCanaryValue() {{
-                    assertEquals({spec.index} * 7 + {spec.index}, subject.pitCanary());
-                }}
-            }}
-        """).strip() + "\n"
-
-    return body
+    return COMPREHENSIVE_TEST_TEMPLATE.format(
+        test_pkg=test_pkg,
+        enum_name=enum_name,
+        exc_pkg=exc_pkg,
+        exc_name=exc_name,
+        class_name=spec.name,
+        test_name=test_name,
+        index=spec.index,
+    ).strip() + "\n"
 
 
 def generate_pattern_classes(module: str, module_pkg: str) -> list[Path]:
@@ -972,11 +745,11 @@ def generate_core_foundation() -> None:
 
 
 PER_DOMAIN_COUNT: dict[str, int] = {
-    "pit-core": 9,
-    "pit-domain": 10,
-    "pit-services": 9,
-    "pit-workflow": 9,
-    "pit-analytics": 10,
+    "pit-core": 12,
+    "pit-domain": 12,
+    "pit-services": 12,
+    "pit-workflow": 12,
+    "pit-analytics": 12,
 }
 
 
@@ -996,7 +769,6 @@ def build_specs() -> list[ClassSpec]:
                     name=name,
                     index=idx,
                     pattern=pattern,
-                    weak_tests=idx % 3 == 0,
                 ))
                 idx += 1
     return specs
@@ -1038,25 +810,21 @@ def main() -> None:
             write_file(exc_path, generate_exception(module_pkg, spec.domain))
             main_count += 1
 
-        # Tests - always weak + strong for reachability
-        for ti, weak in enumerate([True, False]):
-            test_path = (
-                ROOT / spec.module / "src" / "test" / "java"
-                / module_pkg.replace(".", "/") / spec.domain / "impl"
-                / f"{spec.name}{'Weak' if weak else 'Strong'}Test.java"
-            )
-            write_file(test_path, generate_test_class(spec, ti, weak))
-            test_count += 1
+        test_path = (
+            ROOT / spec.module / "src" / "test" / "java"
+            / module_pkg.replace(".", "/") / spec.domain / "impl"
+            / f"{spec.name}Test.java"
+        )
+        write_file(test_path, generate_test_class(spec))
+        test_count += 1
 
-        # Extra parameterized test for every 2nd class
-        if spec.index % 2 == 0:
-            extra_test_path = (
-                ROOT / spec.module / "src" / "test" / "java"
-                / module_pkg.replace(".", "/") / spec.domain / "impl"
-                / f"{spec.name}ExtraTest.java"
-            )
-            write_file(extra_test_path, generate_extra_test(spec))
-            test_count += 1
+        extra_test_path = (
+            ROOT / spec.module / "src" / "test" / "java"
+            / module_pkg.replace(".", "/") / spec.domain / "impl"
+            / f"{spec.name}BoundaryTest.java"
+        )
+        write_file(extra_test_path, generate_boundary_test(spec))
+        test_count += 1
 
     # Pattern classes per module
     for module, module_pkg in MODULES.items():
@@ -1068,7 +836,7 @@ def main() -> None:
     print("Done.")
 
 
-def generate_extra_test(spec: ClassSpec) -> str:
+def generate_boundary_test(spec: ClassSpec) -> str:
     module_pkg = MODULES[spec.module]
     test_pkg = f"{module_pkg}.{spec.domain}.impl"
     return textwrap.dedent(f"""
@@ -1077,10 +845,22 @@ def generate_extra_test(spec: ClassSpec) -> str:
         import org.junit.jupiter.params.ParameterizedTest;
         import org.junit.jupiter.params.provider.CsvSource;
         import java.math.BigDecimal;
-        import static org.junit.jupiter.api.Assertions.*;
+        import static org.assertj.core.api.Assertions.assertThat;
 
-        class {spec.name}ExtraTest {{
+        class {spec.name}BoundaryTest {{
             private final {spec.name} subject = new {spec.name}({spec.index});
+
+            @ParameterizedTest
+            @CsvSource({{
+                "100, 0, 100.00",
+                "100, 10, 90.00",
+                "50, 50, 25.00",
+                "0.01, 0, 0.01"
+            }})
+            void discountBoundaries(String price, int pct, String expected) {{
+                assertThat(subject.applyDiscount(new BigDecimal(price), pct))
+                        .isEqualByComparingTo(new BigDecimal(expected));
+            }}
 
             @ParameterizedTest
             @CsvSource({{
@@ -1089,20 +869,25 @@ def generate_extra_test(spec: ClassSpec) -> str:
                 "0, 0, false, 0",
                 "500, 10, true, 1000"
             }})
-            void evaluateScoreParameterized(int base, int mod, boolean premium, int minExpected) {{
+            void evaluateScoreBoundaries(int base, int mod, boolean premium, int minExpected) {{
                 int score = subject.evaluateScore(base, mod, premium);
-                assertTrue(score >= minExpected || score == 0);
+                if (minExpected == 1000) {{
+                    assertThat(score).isEqualTo(1000);
+                }} else {{
+                    assertThat(score).isGreaterThanOrEqualTo(minExpected);
+                }}
             }}
 
             @ParameterizedTest
             @CsvSource({{
-                "100, 0, 100.00",
-                "100, 10, 90.00",
-                "50, 50, 25.00"
+                "-5, false",
+                "0, false",
+                "1, true",
+                "1000, true",
+                "1001, false"
             }})
-            void discountParameterized(String price, int pct, String expected) {{
-                BigDecimal result = subject.applyDiscount(new BigDecimal(price), pct);
-                assertEquals(0, new BigDecimal(expected).compareTo(result));
+            void validateQuantityExtremes(int qty, boolean expected) {{
+                assertThat(subject.validateQuantity(qty)).isEqualTo(expected);
             }}
         }}
     """).strip() + "\n"
